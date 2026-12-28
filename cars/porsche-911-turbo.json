@@ -1,0 +1,21 @@
+{
+  "name": "Porsche 911 Turbo",
+  "length": 4.29,
+  "tuning": {
+    "mass": 1140,
+    "power": 191,
+    "drive": "rwd",
+    "grip": 1.05,
+    "balance": 40,
+    "rearGrip": 118,
+    "brake": 0.95,
+    "dragArea": 0.69,
+    "engine": {
+      "cylinders": 6,
+      "character": "boxer",
+      "idle": 900,
+      "redline": 6800,
+      "gears": 4
+    }
+  }
+}

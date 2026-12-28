@@ -1,0 +1,22 @@
+{
+  "name": "Chevrolet C10",
+  "length": 4.9,
+  "tuning": {
+    "mass": 1600,
+    "power": 104,
+    "drive": "rwd",
+    "grip": 0.85,
+    "balance": 56,
+    "cgHeight": 0.6,
+    "brake": 0.7,
+    "dragArea": 1.3,
+    "stiffness": 1.7,
+    "engine": {
+      "cylinders": 6,
+      "character": "inline",
+      "idle": 600,
+      "redline": 4400,
+      "gears": 3
+    }
+  }
+}

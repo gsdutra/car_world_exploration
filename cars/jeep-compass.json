@@ -1,0 +1,21 @@
+{
+  "name": "Jeep Compass",
+  "length": 4.4,
+  "tuning": {
+    "mass": 1640,
+    "power": 149,
+    "drive": "awd",
+    "grip": 0.95,
+    "balance": 58,
+    "cgHeight": 0.6,
+    "brake": 0.95,
+    "dragArea": 0.87,
+    "engine": {
+      "cylinders": 4,
+      "character": "inline",
+      "idle": 750,
+      "redline": 6000,
+      "gears": 8
+    }
+  }
+}

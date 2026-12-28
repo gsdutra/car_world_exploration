@@ -1,0 +1,23 @@
+{
+  "name": "Milk Truck",
+  "credit": "\"Cesium Milk Truck\", por Cesium, CC-BY-4.0",
+  "link": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMilkTruck",
+  "tuning": {
+    "mass": 2600,
+    "power": 90,
+    "drive": "rwd",
+    "grip": 0.85,
+    "balance": 45,
+    "cgHeight": 0.75,
+    "brake": 0.65,
+    "dragArea": 2.6,
+    "stiffness": 1.8,
+    "engine": {
+      "cylinders": 4,
+      "character": "inline",
+      "idle": 700,
+      "redline": 3800,
+      "gears": 4
+    }
+  }
+}

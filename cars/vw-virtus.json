@@ -1,0 +1,20 @@
+{
+  "name": "VW Virtus",
+  "length": 4.56,
+  "tuning": {
+    "mass": 1190,
+    "power": 94,
+    "drive": "fwd",
+    "grip": 0.95,
+    "balance": 61,
+    "brake": 0.95,
+    "dragArea": 0.65,
+    "engine": {
+      "cylinders": 3,
+      "character": "inline",
+      "idle": 800,
+      "redline": 6200,
+      "gears": 6
+    }
+  }
+}

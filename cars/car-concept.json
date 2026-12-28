@@ -1,0 +1,22 @@
+{
+  "name": "Car Concept",
+  "credit": "\"Car Concept\", por Eric Chadwick / Darmstadt Graphics Group, CC-BY-4.0",
+  "link": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept",
+  "tuning": {
+    "mass": 1500,
+    "power": 450,
+    "drive": "awd",
+    "grip": 1.4,
+    "balance": 45,
+    "brake": 1.25,
+    "stiffness": 2.4,
+    "dragArea": 0.66,
+    "engine": {
+      "cylinders": 8,
+      "character": "v8",
+      "idle": 900,
+      "redline": 8000,
+      "gears": 7
+    }
+  }
+}

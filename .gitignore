@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+.env*
+.vercel
+.claude
+# Modelos cuja licença não permite redistribuir o arquivo
+cars/local

@@ -1,0 +1,21 @@
+{
+  "name": "Mercedes 300 SL",
+  "length": 4.52,
+  "tuning": {
+    "mass": 1295,
+    "power": 158,
+    "drive": "rwd",
+    "grip": 0.9,
+    "balance": 50,
+    "brake": 0.75,
+    "dragArea": 0.7,
+    "stiffness": 1.8,
+    "engine": {
+      "cylinders": 6,
+      "character": "inline",
+      "idle": 800,
+      "redline": 6400,
+      "gears": 4
+    }
+  }
+}

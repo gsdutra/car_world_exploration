@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><title>assar</title><body style="margin:0;background:#789"><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// Fotografa ramos e plantas do Poly Haven, de frente e sem luz, num atlas com fundo transparente.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const CELL = 512, N = 4, SS = 2;
+const loader = new GLTFLoader(), cache = {};
+const alphas = {}; const tl = new THREE.TextureLoader();
+const alpha = async (n) => alphas[n] ??= await tl.loadAsync(`/orig/${n}/${n === 'fir_sapling' ? 'twigs_alpha' : 'Alpha'}.png`).then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; });
+const load = (n) => cache[n] ??= loader.loadAsync(`/orig/${n}/${n}.gltf`).then((g) => g.scene);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(CELL * SS, CELL * SS); renderer.setClearColor(0, 0); renderer.toneMapping = THREE.NoToneMapping;
+const atlas = document.createElement('canvas'); atlas.width = atlas.height = CELL * N; const c = atlas.getContext('2d');
+window.info = {};
+/** cell: [coluna, linha]; from: 'front' | 'top'; pose: rotação extra antes da foto. */
+window.shoot = async ([col, row], model, node, { from = 'front', pose = [0, 0, 0], count = 1, spread = 0, crop = 1, bright = 1 } = {}) => {
+  const scene = new THREE.Scene(), source = await load(model), group = new THREE.Group();
+  const mask = await alpha(model); const meshes = []; source.updateMatrixWorld(true);
+  source.traverse((o) => { if (o.isMesh && (node === null || (o.name + '|' + o.parent.name).includes(node))) meshes.push(o); });
+  for (let k = 0; k < count; k++) for (const o of meshes) {
+    const m = new THREE.Mesh(o.geometry, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: o.material.map }, bright: { value: bright }, mask: { value: mask }, cut: { value: /leaves|twigs/.test(o.material.name) || o.material.name === model.replace(/_LOD0/, '') && !/searsia/.test(model) ? 1 : 0 } },
+      vertexShader: 'varying vec2 u; varying vec3 n; void main(){ u=uv; n=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      // Um pouco de sombra pela inclinação dá volume às folhas sem prender a luz numa direção.
+      fragmentShader: 'uniform sampler2D map,mask; uniform float cut,bright; varying vec2 u; varying vec3 n; void main(){ vec4 t=texture2D(map,u); if(cut>.5 && texture2D(mask,u).r<.4) discard; float s=.72+.28*abs(normalize(n).y); gl_FragColor=linearToOutputTexel(vec4(t.rgb*s*bright,1.)); }' }));
+    m.rotation.set(0, k * 2.4, 0); m.position.set(Math.cos(k * 2.4) * spread * Math.sqrt(k / count), 0, Math.sin(k * 2.4) * spread * Math.sqrt(k / count)); group.add(m);
+  }
+  group.rotation.set(...pose); scene.add(group); group.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(group, true), s = b.getSize(new THREE.Vector3()), m = b.getCenter(new THREE.Vector3());
+  const [w, h] = from === 'top' ? [s.x, s.z] : [s.x, s.y];
+  const half = Math.max(w, h) / 2 * 1.02 * crop;
+  const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.001, 100);
+  // De frente, a base encosta embaixo da foto.
+  const y = from === 'top' ? m.y : b.min.y + half * 0.99;
+  if (from === 'top') { cam.position.set(m.x, m.y + 50, m.z); cam.up.set(0, 0, -1); cam.lookAt(m); } else { cam.position.set(m.x, y, m.z + 50); cam.lookAt(m.x, y, m.z); }
+  renderer.render(scene, cam);
+  c.clearRect(col * CELL, row * CELL, CELL, CELL); c.imageSmoothingQuality = 'high';
+  c.drawImage(renderer.domElement, col * CELL + 4, row * CELL + 4, CELL - 8, CELL - 8);
+  info[`${col},${row}`] = { model, w: +(w / half / 2).toFixed(2), h: +(h / half / 2).toFixed(2), metros: +(half * 2).toFixed(2), malhas: meshes.length };
+};
+window.flat = async ([col, row], url, mask, [x, y, w, h], bright = 1) => {
+  const get = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; });
+  const [a, m] = [await get(url), mask && await get(mask)], k = document.createElement('canvas'); k.width = k.height = CELL; const g = k.getContext('2d', { willReadFrequently: true });
+  const px = (i) => { g.clearRect(0, 0, CELL, CELL); g.filter = i === a ? `brightness(${bright})` : 'none'; g.drawImage(i, x * i.width, y * i.height, w * i.width, h * i.height, 0, 0, CELL, CELL); return g.getImageData(0, 0, CELL, CELL); };
+  const d = px(a); if (m) { const q = px(m); for (let i = 0; i < d.data.length; i += 4) d.data[i + 3] = q.data[i]; }
+  c.putImageData(d, col * CELL, row * CELL);
+};
+window.save = async (name) => { const blob = await new Promise((r) => atlas.toBlob(r, 'image/png')); await fetch('/' + name, { method: 'POST', body: blob }); return blob.size; };
+atlas.style.cssText = 'width:980px;height:980px'; document.body.append(atlas); window.pronto = true;
+</script>

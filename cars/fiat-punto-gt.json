@@ -1,0 +1,20 @@
+{
+  "name": "Fiat Punto GT",
+  "length": 3.77,
+  "tuning": {
+    "mass": 1000,
+    "power": 98,
+    "drive": "fwd",
+    "grip": 1.0,
+    "balance": 63,
+    "brake": 0.9,
+    "dragArea": 0.65,
+    "engine": {
+      "cylinders": 4,
+      "character": "inline",
+      "idle": 850,
+      "redline": 6500,
+      "gears": 5
+    }
+  }
+}

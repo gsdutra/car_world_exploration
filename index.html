@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f6f8" />
+    <title>Jogo de carros</title>
+    <link rel="icon" href="/favicon.svg" />
+  </head>
+  <body data-mode="garage">
+    <canvas id="view" aria-label="Cena 3D com o carro selecionado"></canvas>
+
+    <main class="garage">
+      <nav aria-label="Carros">
+        <h2>Carros</h2>
+        <ul id="car-list"></ul>
+        <button id="import" type="button" class="secondary">Importar GLB</button>
+        <input id="file" type="file" accept=".glb,model/gltf-binary" multiple hidden />
+        <p class="hint">Ou arraste o arquivo para cá.</p>
+      </nav>
+
+      <details class="adjust">
+        <summary>Ajustar modelo</summary>
+        <div class="controls">
+          <section aria-labelledby="specs-title">
+            <h3 id="specs-title">Especificações</h3>
+            <dl class="results">
+              <div><dt>0 a 100 km/h</dt><dd id="zero-to-100"></dd></div>
+              <div><dt>Máxima</dt><dd id="top-speed"></dd></div>
+              <div><dt>Frenagem de 100 a 0</dt><dd id="braking"></dd></div>
+            </dl>
+            <div id="specs"></div>
+            <button id="reset-specs" type="button" class="link">Voltar tudo ao original</button>
+          </section>
+          <section aria-labelledby="model-title">
+            <h3 id="model-title">Modelo 3D</h3>
+            <div class="pair">
+              <button id="turn" type="button" class="secondary">Girar 90°</button>
+              <button id="tilt" type="button" class="secondary">Tombar 90°</button>
+            </div>
+            <label>Comprimento <output id="length-value"></output>
+              <input id="length" type="range" min="2" max="9" step="0.05" />
+            </label>
+            <label>Altura do chão <output id="lift-value"></output>
+              <input id="lift" type="range" min="-0.3" max="0.3" step="0.01" />
+            </label>
+            <button id="reset-adjust" type="button" class="link">Voltar ao automático</button>
+          </section>
+          <button id="copy-adjust" type="button" class="link">Copiar ajuste</button>
+          <button id="delete-car" type="button" class="link">Remover carro</button>
+        </div>
+      </details>
+
+      <section class="selected">
+        <div>
+          <h1 id="car-name">Garagem</h1>
+          <p id="car-info">Carregando…</p>
+          <p id="wheel-note" hidden>Não achei as rodas neste modelo. Dá para dirigir, mas elas não vão girar.</p>
+          <p id="car-credit"></p>
+        </div>
+        <div class="start">
+          <label for="map">Mapa</label>
+          <select id="map"></select>
+          <label for="quality">Gráficos</label>
+          <select id="quality"></select>
+          <button id="drive" type="button" class="primary" disabled>Dirigir</button>
+          <p id="map-credit" hidden>Mapa: <a href="https://www.linz.govt.nz/" target="_blank" rel="noopener">LINZ</a> (CC BY 4.0), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>, <a href="https://esa-worldcover.org/" target="_blank" rel="noopener">ESA WorldCover</a> (CC BY 4.0), <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a></p>
+        </div>
+      </section>
+    </main>
+
+    <div class="hud">
+      <div class="actions">
+        <button id="back" type="button" class="secondary">Garagem <kbd>Esc</kbd></button>
+        <button id="mute" type="button" class="secondary"><span id="mute-label">Desligar som</span> <kbd>M</kbd></button>
+        <button id="traction" type="button" class="secondary"><span>Tração: <strong id="traction-label"></strong></span> <kbd>T</kbd></button>
+        <button id="lock" type="button" class="secondary" aria-pressed="false"><span>Bloqueio: <strong id="lock-label">desligado</strong></span> <kbd>B</kbd></button>
+        <button id="glue" type="button" class="secondary" aria-pressed="false"><span>Hiperglue: <strong id="glue-label">desligado</strong></span> <kbd>G</kbd></button>
+      </div>
+      <button id="minimap" type="button" class="minimap" aria-pressed="false" aria-label="Aproximar o minimapa">
+        <canvas></canvas>
+        <span><span id="minimap-label"></span> <kbd>N</kbd></span>
+      </button>
+      <p class="speed"><span id="speed">0</span> km/h <strong id="reverse" hidden>Ré</strong></p>
+      <dl class="keys">
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>ou setas para dirigir</dd></div>
+        <div><dt><kbd>Espaço</kbd></dt><dd>freio de mão</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>desvirar</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd id="look-label">ou arraste para olhar em volta</dd></div>
+      </dl>
+    </div>
+
+    <p id="message" role="status" hidden></p>
+    <p class="drop" aria-hidden="true">Solte o GLB para importar</p>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
