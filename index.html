@@ -61,10 +61,12 @@
         <div class="start">
           <label for="map">Mapa</label>
           <select id="map"></select>
+          <label for="time" data-hour>Horário</label>
+          <select id="time" data-hour></select>
           <label for="quality">Gráficos</label>
           <select id="quality"></select>
           <button id="drive" type="button" class="primary" disabled>Dirigir</button>
-          <p id="map-credit" hidden>Mapa: <a href="https://www.linz.govt.nz/" target="_blank" rel="noopener">LINZ</a> (CC BY 4.0), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>, <a href="https://esa-worldcover.org/" target="_blank" rel="noopener">ESA WorldCover</a> (CC BY 4.0), <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a></p>
+          <p id="map-credit" hidden></p>
         </div>
       </section>
     </main>
@@ -76,12 +78,19 @@
         <button id="traction" type="button" class="secondary"><span>Tração: <strong id="traction-label"></strong></span> <kbd>T</kbd></button>
         <button id="lock" type="button" class="secondary" aria-pressed="false"><span>Bloqueio: <strong id="lock-label">desligado</strong></span> <kbd>B</kbd></button>
         <button id="glue" type="button" class="secondary" aria-pressed="false"><span>Hiperglue: <strong id="glue-label">desligado</strong></span> <kbd>G</kbd></button>
+        <button id="hour" type="button" class="secondary"><span>Horário: <strong id="hour-label"></strong></span> <kbd>H</kbd></button>
       </div>
       <button id="minimap" type="button" class="minimap" aria-pressed="false" aria-label="Aproximar o minimapa">
         <canvas></canvas>
         <span><span id="minimap-label"></span> <kbd>N</kbd></span>
       </button>
-      <p class="speed"><span id="speed">0</span> km/h <strong id="reverse" hidden>Ré</strong></p>
+      <div class="gauges">
+        <p class="readout">
+          <span id="altitude-line"><strong id="altitude">0</strong> m de altitude</span>
+          <span><strong id="fps">0</strong> FPS</span>
+        </p>
+        <p class="speed"><span id="speed">0</span> km/h <strong id="reverse" hidden>Ré</strong></p>
+      </div>
       <dl class="keys">
         <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>ou setas para dirigir</dd></div>
         <div><dt><kbd>Espaço</kbd></dt><dd>freio de mão</dd></div>
@@ -89,6 +98,27 @@
         <div><dt><kbd>C</kbd></dt><dd id="look-label">ou arraste para olhar em volta</dd></div>
       </dl>
     </div>
+
+    <dialog id="picker" class="picker" aria-labelledby="picker-title">
+      <header>
+        <div>
+          <h2 id="picker-title">Onde você quer começar?</h2>
+          <p>Clique no mapa. Role para aproximar e arraste para mover.</p>
+        </div>
+        <button type="button" class="secondary" data-pick="back">Voltar</button>
+        <button type="button" class="primary" data-pick="go">Começar aqui</button>
+      </header>
+      <div class="picker-map">
+        <canvas data-pick="map" aria-label="Mapa visto de cima"></canvas>
+        <div class="pins" data-pick="pins"></div>
+        <p class="picker-loading" role="status" data-pick="loading">Carregando o mapa…</p>
+        <p id="picker-credit"></p>
+        <div class="zoom">
+          <button type="button" class="secondary" data-pick="closer" aria-label="Aproximar">+</button>
+          <button type="button" class="secondary" data-pick="farther" aria-label="Afastar">−</button>
+        </div>
+      </div>
+    </dialog>
 
     <p id="message" role="status" hidden></p>
     <p class="drop" aria-hidden="true">Solte o GLB para importar</p>

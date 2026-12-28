@@ -4,6 +4,8 @@
 // +Z é sul, e Y é a altura em relação à largada.
 import { finish } from './steps.js';
 import { SOILS, Soil } from './soil.js';
+import { chance } from './chance.js';
+import { readHouses } from './house-plan.js';
 
 /**
  * Os tipos de chão, na ordem usada pelos arquivos. soil: como cede (soil.js). soft: o quanto cede; 0 é firme.
@@ -21,8 +23,31 @@ export const KINDS = [
   { name: 'Leito do rio', soil: 'gravel', soft: 0.6, grip: 0.7 },
   { name: 'Arbustos', soil: 'mud', soft: 0, grip: 0.95 },
   { name: 'Brejo', soil: 'mud', soft: 1, grip: 0.7 },
+  { name: 'Neve firme', soil: 'snow', soft: 0.2, grip: 0.62 },
+  { name: 'Mata com neve', soil: 'snow', soft: 0.32, grip: 0.58 },
+  { name: 'Neve batida', soil: 'snow', soft: 0.06, grip: 0.7 },
 ];
-export const FOREST = 7;
+const FORESTS = new Set([7, 12]);
+const ROADS = new Set([1, 2, 13]);
+
+/**
+ * As matas de cada lugar. limit: altitude em que as árvores já são mínimas.
+ * pick(altitude, sorteio): espécie, na ordem de createSpecies (trees.js). size(espécie, idade de 0 a 1, altitude de 0,3 a 1): metros.
+ */
+const FLORA = {
+  // Kamahi, rata, rimu, kahikatea e samambaia-árvore; esta só cresce embaixo, longe do frio.
+  'nova-zelandia': {
+    limit: 1250,
+    pick: (y, luck) => (y < 700 && luck > 0.76 ? 4 : luck < 0.36 ? 0 : luck < 0.54 ? 1 : luck < 0.68 ? 2 : 3),
+    size: (kind, grown, high) => (kind === 4 ? 4 + grown * 5 : (kind < 2 ? 9 + grown * 9 : 12 + grown * 13) * high),
+  },
+  // Abeto alto, abeto largo, lariço sem folhas e abeto novo.
+  alpes: {
+    limit: 2350,
+    pick: (y, luck) => (luck < 0.44 ? 0 : luck < 0.74 ? 1 : luck < (y > 1500 ? 0.86 : 0.78) ? 2 : 3),
+    size: (kind, grown, high) => (kind === 3 ? 3.5 + grown * 6 : 12 + grown * 15) * high,
+  },
+};
 const GROW = 5.8; // metros entre uma árvore e outra
 export const PATCH = 64; // lado, em metros, dos quadrados de árvores e de física
 
@@ -44,13 +69,6 @@ function decode(bytes, offset, cols, rows, scale) {
   return out;
 }
 
-/** Sorteio de 0 a 1, sempre igual para os mesmos três inteiros. */
-export const chance = (a, b, c) => {
-  let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2147483647);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
 /** Ruído suave, de 0 a 1, com ondas de `size` metros. */
 function noise(x, z, size, seed) {
   const [u, v] = [x / size, z / size];
@@ -64,7 +82,10 @@ function noise(x, z, size, seed) {
 const POOLS = { 2: 0.6, 3: 0.69, 8: 0.66, 10: 0.45 };
 
 export class Wild {
-  /** read(nome): promessa com os bytes já descomprimidos. start: { x, z, yaw em graus }, em metros a partir do canto noroeste. */
+  /**
+   * read(nome): promessa com os bytes já descomprimidos. start: { x, z, yaw em graus }, em metros a partir do canto noroeste.
+   * start.free: ponto escolhido à mão, que pode cair num rio ou dentro de uma casa; usa o lugar bom mais próximo.
+   */
   static async open(read, start) {
     const info = JSON.parse(new TextDecoder().decode(await read('mapa.json')));
     const wild = new Wild(read, start, info);
@@ -72,7 +93,9 @@ export class Wild {
     const [near, around] = await Promise.all([read('longe.bin'), read('fora.bin')]);
     wild.far = decode(near, 0, far.cols, far.rows, 0.05);
     wild.outer = decode(around, 0, outer.cols, outer.rows, 0.1);
+    if (info.houses) wild.#settle(readHouses(JSON.parse(new TextDecoder().decode(await read('casas.json')))));
     await wild.prepare(0, 0, 200);
+    if (start.free) wild.#findSpot(start);
     wild.level = wild.heightAt(0, 0);
     return wild;
   }
@@ -85,6 +108,65 @@ export class Wild {
     this.x0 = -start.x;
     this.z0 = -start.z;
     this.forests = new Map();
+    this.houses = [];
+    this.blocks = new Map(); // casas de cada quadrado de PATCH metros
+    this.flora = FLORA[info.flora ?? 'nova-zelandia'];
+  }
+
+  #settle(houses) {
+    this.houses = houses;
+    for (const h of houses) {
+      const key = Math.floor(h.x / PATCH) * 4096 + Math.floor(h.z / PATCH);
+      this.blocks.set(key, [...(this.blocks.get(key) ?? []), h]);
+    }
+  }
+
+  /** Muda a origem para onde o carro cabe em pé: perto do ponto pedido, sem ladeira forte, no seco, longe de casa e árvore. */
+  #findSpot({ road }) {
+    let best = { cost: Infinity };
+    for (let r = 0; r <= 160 && r < best.cost; r += 4) {
+      const count = Math.max(1, Math.round((r * 6.28) / 4));
+      for (let k = 0; k < count; k++) {
+        const [x, z] = [Math.sin((k / count) * 6.283) * r, Math.cos((k / count) * 6.283) * r];
+        const cost = r + this.#trouble(x, z) + (road && !ROADS.has(this.kindAt(x, z)) ? 40 : 0);
+        if (cost < best.cost) best = { cost, x, z };
+      }
+    }
+    if (best.cost === Infinity) return;
+    const { x, z } = best;
+    // Fora da estrada, larga olhando ladeira abaixo, que é para onde se vê longe.
+    const n = this.normalAt(x, z);
+    if (!road && Math.hypot(n.x, n.z) > 0.03) this.yaw = Math.atan2(n.x, n.z);
+    this.x0 -= x;
+    this.z0 -= z;
+    for (const tile of this.tiles.values()) {
+      tile.x -= x;
+      tile.z -= z;
+    }
+    this.forests.clear();
+  }
+
+  /** O quanto um ponto é ruim para largar, em metros que valeria a pena andar para fugir dele. */
+  #trouble(x, z) {
+    if (!this.contains(x, z, 30)) return Infinity;
+    let steep = 0;
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) {
+      if (this.waterAt(x + dx, z + dz) !== null) return 1000;
+      const n = this.normalAt(x + dx, z + dz);
+      steep = Math.max(steep, Math.hypot(n.x, n.z) / n.y);
+    }
+    const [ci, cj] = [Math.floor((x - this.x0) / PATCH), Math.floor((z - this.z0) / PATCH)];
+    for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+      for (const h of this.blocks.get(i * 4096 + j) ?? []) {
+        const [dx, dz] = [x - this.x0 - h.x, z - this.z0 - h.z];
+        const [s, c] = [Math.sin(h.yaw), Math.cos(h.yaw)];
+        // 9 m a mais na frente da igreja: a torre.
+        const along = dx * s + dz * c;
+        if (Math.abs(dx * c - dz * s) < h.w / 2 + 3.5 && along > -h.l / 2 - 3.5 && along < h.l / 2 + (h.kind === 3 ? 9 : 3.5)) return 1000;
+      }
+      if (this.trees(i, j)?.some((t) => Math.hypot(t.x - x, t.z - z) < 3.5)) return 1000;
+    }
+    return Math.max(0, steep - 0.16) * 400;
   }
 
   contains(x, z, margin = 0) {
@@ -243,7 +325,7 @@ export class Wild {
   /** Os quatro pontos em volta são mata? */
   #insideForest(tile, x, z) {
     const [a] = this.#cell(tile, x, z);
-    return [a, a + 1, a + this.side, a + this.side + 1].every((k) => tile.kinds[k] === FOREST);
+    return [a, a + 1, a + this.side, a + this.side + 1].every((k) => FORESTS.has(tile.kinds[k]));
   }
 
   /** Tem estrada ou trilha a até uns 5 m? As trilhas têm um ponto só de largura, então olha ponto por ponto. */
@@ -252,7 +334,7 @@ export class Wild {
     const n = this.side;
     const [i, j] = [Math.round((x - tile.x) / step), Math.round((z - tile.z) / step)];
     for (let b = Math.max(0, j - 2); b <= Math.min(n - 1, j + 2); b++) {
-      for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) if (tile.kinds[b * n + a] === 1 || tile.kinds[b * n + a] === 2) return true;
+      for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) if (ROADS.has(tile.kinds[b * n + a])) return true;
     }
     return false;
   }
@@ -279,12 +361,9 @@ export class Wild {
       if (this.normalAt(x, z).y < 0.6) continue;
       const y = this.heightAt(x, z);
       // Perto do limite da mata, na altitude, as árvores são menores.
-      const high = Math.max(0.3, Math.min(1, (1250 - y - this.level) / 600));
-      // Kamahi, rata, rimu, kahikatea e samambaia-árvore; esta só cresce embaixo, longe do frio.
-      const pick = chance(i, j, 7);
-      const kind = y + this.level < 700 && pick > 0.76 ? 4 : pick < 0.36 ? 0 : pick < 0.54 ? 1 : pick < 0.68 ? 2 : 3;
-      const grown = chance(i, j, 4) ** 2;
-      const size = kind === 4 ? 4 + grown * 5 : (kind < 2 ? 9 + grown * 9 : 12 + grown * 13) * high;
+      const high = Math.max(0.3, Math.min(1, (this.flora.limit - y - this.level) / 600));
+      const kind = this.flora.pick(y + this.level, chance(i, j, 7));
+      const size = this.flora.size(kind, chance(i, j, 4) ** 2, high);
       list.push({ x, y, z, kind, size, turn: chance(i, j, 5) * 6.28, tint: chance(i, j, 6) });
     }
     this.forests.set(key, list);

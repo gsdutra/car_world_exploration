@@ -1,0 +1,1 @@
+{"winter": true, "houses": true, "flora": "alpes", "nx": 30, "nz": 24, "tile": 512, "step": 2, "far": {"step": 32, "cols": 481, "rows": 385}, "outer": {"margin": 15000, "step": 125, "cols": 363, "rows": 339}}

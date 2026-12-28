@@ -103,13 +103,34 @@ h1 { font-size: clamp(40px, 6.4vw, 88px); line-height: 0.98; font-weight: 800; f
 .minimap canvas { display: block; width: 100%; }
 .minimap > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; }
 .actions button { display: flex; align-items: center; gap: 10px; }
-.speed { position: absolute; right: var(--edge); bottom: calc(var(--edge) - 8px); font-size: 20px; text-align: right; }
+.gauges { position: absolute; right: var(--edge); bottom: calc(var(--edge) - 8px); font-size: 20px; text-align: right; }
+.readout { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 22px; margin-bottom: 4px; }
+.readout strong { font-weight: 750; font-variant-numeric: tabular-nums; }
 .speed span { font-size: clamp(64px, 9vw, 120px); line-height: 0.9; font-weight: 800; font-stretch: 118%; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .speed strong { display: block; }
 .keys { position: absolute; left: var(--edge); bottom: var(--edge); display: grid; gap: 8px; color: var(--muted); }
 .keys div { display: flex; align-items: center; gap: 10px; }
 .keys dt { display: flex; gap: 3px; }
 kbd { padding: 2px 7px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; }
+
+/* Escolha da largada nos mapas reais. */
+.picker { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--paper); color: var(--ink); }
+.picker[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.picker header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px var(--edge); }
+.picker header div { flex: 1 1 280px; }
+.picker h2 { margin: 0; font-size: 24px; font-weight: 750; font-stretch: 112%; color: var(--ink); }
+.picker header p { color: var(--muted); }
+.picker header button { padding: 11px 22px; font-size: 17px; }
+.picker-map { position: relative; overflow: hidden; background: #cfd6de; }
+.picker canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.picker-loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; font-weight: 600; }
+.pins button { position: absolute; top: 14px; left: 0; margin-left: 0; padding: 3px 9px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); font-size: 14px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); }
+.pins button:hover, .zoom button:hover { border-color: var(--ink); }
+.pins button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.zoom { position: absolute; right: var(--edge); bottom: var(--edge); display: grid; gap: 6px; }
+.zoom button { width: 44px; height: 44px; padding: 0; font-size: 24px; line-height: 1; }
+#picker-credit { position: absolute; left: 0; bottom: 0; max-width: calc(100% - 100px); padding: 3px 10px; background: rgb(244 246 248 / 0.88); font-size: 13px; color: var(--muted); }
+#picker-credit a { color: inherit; text-underline-offset: 3px; }
 
 #message { position: fixed; top: var(--edge); left: 50%; translate: -50% 0; max-width: min(520px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 4px; background: var(--ink); color: var(--paper); }
 .drop { position: fixed; inset: 12px; display: none; place-items: center; border: 2px dashed var(--ink); border-radius: 4px; background: rgb(244 246 248 / 0.88); font-size: clamp(24px, 4vw, 48px); font-weight: 750; pointer-events: none; }
@@ -124,4 +145,4 @@ kbd { padding: 2px 7px; border: 1px solid var(--line); border-radius: 3px; backg
 }
 
 /* No mapa real o fundo é escuro: textos claros com contorno. */
-[data-wild][data-mode='drive'] .keys dd, [data-wild][data-mode='drive'] .speed { color: #fff; text-shadow: 0 0 3px #000a, 0 1px 6px #000a; }
+[data-wild][data-mode='drive'] .keys dd, [data-wild][data-mode='drive'] .gauges { color: #fff; text-shadow: 0 0 3px #000a, 0 1px 6px #000a; }

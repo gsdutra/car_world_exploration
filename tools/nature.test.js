@@ -56,3 +56,19 @@ test('poça só em chão plano e seco, sempre no mesmo lugar', async () => {
   }
   assert.ok(found > 20 && found < 2500, `${found} de 10201 pontos com poça`);
 });
+
+test('as ruas de vila têm faixas, e na esquina a do meio só segue em quem passa reto', async () => {
+  // O segundo número de cada ponto do campo: meia largura em decímetros + 128 × pintura (ver encode em road.js).
+  const paint = (roads, x, z) => {
+    const data = roads.field({ x: 0, z: 0 });
+    return Math.floor((Math.abs(data[((z / 2) * 257 + x / 2) * 2 + 1]) % 512) / 128);
+  };
+  const grid = { side: 257, info: { step: 2, tile: 512 }, x0: 0, z0: 0 };
+  const street = (half, ...line) => ({ paint: 0, half, line: line.map((v) => v * 10) });
+  const roads = new Roads([street(3, 50, 100, 250, 100), street(3, 150, 100, 150, 200), street(2.1, 50, 300, 250, 300)], grid);
+  assert.equal(paint(roads, 100, 100), 1, 'rua larga');
+  assert.equal(paint(roads, 150, 100), 1, 'a rua que passa reto, no meio da esquina');
+  assert.equal(paint(roads, 150, 104), 2, 'a rua que chega na esquina, perto dela');
+  assert.equal(paint(roads, 150, 160), 1, 'a mesma rua, longe da esquina');
+  assert.equal(paint(roads, 100, 300), 0, 'viela');
+});

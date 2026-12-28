@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { initPhysics, createWorld, addMap, measure, Vehicle, STEP, LOW_SPEED } from './physics.js';
 import { buildCar, disposeSource, DEFAULT_ADJUST } from './car-model.js';
 import { Stage } from './stage.js';
+import { HOURS } from './air.js';
 import { QUALITY } from './quality.js';
 import { createInput } from './input.js';
 import { CarAudio } from './audio.js';
@@ -13,6 +14,7 @@ import { Wild } from './wild.js';
 import { WildView } from './wild-view.js';
 import { resolveSpecs } from './specs.js';
 import { Minimap } from './minimap.js';
+import { StartPicker } from './start-picker.js';
 import { SpecPanel } from './spec-panel.js';
 import * as library from './library.js';
 
@@ -24,6 +26,7 @@ function remember(key, value) {
   try { localStorage.setItem(key, value); } catch { /* sem armazenamento */ }
 }
 let quality = QUALITY[saved('quality')] ?? QUALITY.bonito;
+let hour = HOURS[saved('hour')] ?? HOURS.dia;
 const stage = new Stage($('view'), quality);
 library.initLoader(stage.renderer);
 const input = createInput();
@@ -312,6 +315,42 @@ $('delete-car').addEventListener('click', async () => {
   select(cars[0]);
 });
 
+// --- Horário (só nos mapas reais) ------------------------------------------
+
+function showHour() {
+  $('time').value = Object.keys(HOURS).find((id) => HOURS[id] === hour);
+  $('hour-label').textContent = hour.name;
+}
+
+let turning = false;
+async function nextHour() {
+  $('hour').blur(); // senão o Espaço do freio de mão aciona o botão
+  if (!stage.wild || turning) return;
+  turning = true;
+  const all = Object.keys(HOURS);
+  const id = all[(all.findIndex((k) => HOURS[k] === hour) + 1) % all.length];
+  try {
+    await stage.setHour(HOURS[id]);
+    hour = HOURS[id];
+    remember('hour', id);
+    showHour();
+  } catch (error) {
+    console.error(error);
+    say('Não deu para baixar o céu. Confira a internet e tente de novo.');
+  } finally {
+    turning = false;
+  }
+}
+
+$('time').append(...Object.entries(HOURS).map(([id, { name }]) => new Option(name, id)));
+$('time').addEventListener('change', (e) => {
+  hour = HOURS[e.target.value];
+  remember('hour', e.target.value);
+  showHour();
+});
+$('hour').addEventListener('click', nextHour);
+showHour();
+
 $('quality').append(...Object.entries(QUALITY).map(([id, q]) => new Option(q.name, id, false, q === quality)));
 $('quality').addEventListener('change', (e) => {
   quality = QUALITY[e.target.value];
@@ -344,6 +383,14 @@ addEventListener('drop', (e) => {
 
 function showMapCredit() {
   $('map-credit').hidden = !map.wild;
+  for (const o of document.querySelectorAll('[data-hour]')) o.hidden = !map.wild;
+  if (!map.wild) return;
+  const parts = () => map.wild.credits.flatMap(([name, href, license], k) => {
+    const link = Object.assign(document.createElement('a'), { textContent: name, href, target: '_blank', rel: 'noopener' });
+    return [k ? ', ' : 'Mapa: ', link, license ? ` (${license})` : ''];
+  });
+  $('map-credit').replaceChildren(...parts());
+  $('picker-credit').replaceChildren(...parts());
 }
 
 /** Baixa e abre um arquivo do mapa real. */
@@ -354,11 +401,24 @@ const readFrom = (url) => async (name) => {
   return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 
-let opening = false;
-async function openWild(map) {
+const picker = new StartPicker($('picker'));
+/** Mostra o mapa para a pessoa escolher onde começa. A última escolha de cada mapa já vem marcada. */
+async function pickStart(map) {
   const url = import.meta.env.BASE_URL + map.wild.url;
-  const wild = await Wild.open(readFrom(url), map.wild.start);
-  const view = await WildView.open(wild, url, stage.renderer, quality);
+  const key = `start-${map.id}`;
+  let last = null;
+  try { last = JSON.parse(saved(key)); } catch { /* guardado por outra versão */ }
+  if (![last?.x, last?.z, last?.yaw].every(Number.isFinite)) last = null;
+  const start = await picker.open({ url, read: readFrom(url), places: map.wild.places, last });
+  if (start) remember(key, JSON.stringify(start));
+  return start;
+}
+
+let opening = false;
+async function openWild(map, start) {
+  const url = import.meta.env.BASE_URL + map.wild.url;
+  const wild = await Wild.open(readFrom(url), start);
+  const view = await WildView.open(wild, url, stage.renderer, quality, hour);
   // Espera o que está em volta da largada; o resto chega enquanto o carro anda.
   await wild.prepare(0, 0, 600);
   return { wild, view };
@@ -369,9 +429,11 @@ async function drive() {
   let real = null;
   if (map.wild) {
     opening = $('map').disabled = true;
-    $('drive').textContent = 'Carregando o mapa…';
     try {
-      real = await openWild(map);
+      const start = await pickStart(map);
+      if (!start) return;
+      $('drive').textContent = 'Carregando o mapa…';
+      real = await openWild(map, start);
     } catch (error) {
       console.error(error);
       return say('Não deu para baixar o mapa. Confira a internet e tente de novo.');
@@ -383,6 +445,7 @@ async function drive() {
   if (real && !built) return real.view.dispose(); // trocou de carro no meio do carregamento
   if (real) stage.setWild(real.view);
   document.body.toggleAttribute('data-wild', Boolean(real));
+  $('hour').hidden = $('altitude-line').hidden = !real;
   mode = 'drive';
   document.body.dataset.mode = mode;
   minimap.show(real ? real.view.overview : stage.overview());
@@ -433,6 +496,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey) look.toggle();
     if (e.code === 'KeyM' && !e.repeat) toggleMute();
     if (e.code === 'KeyT' && !e.repeat && !e.metaKey && !e.ctrlKey) nextTraction();
+    if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey) nextHour();
     if (e.code === 'KeyN' && !e.repeat && !e.metaKey && !e.ctrlKey) zoomMinimap(!minimap.near);
     if (e.code === 'KeyG' && !e.repeat && !e.metaKey && !e.ctrlKey) setGlue(!vehicle.glue.on);
     if (e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey) toggleLock();
@@ -476,6 +540,15 @@ function syncCar(alpha) {
 let last = performance.now();
 let debt = 0;
 let shownSpeed = null;
+let shownAltitude = null;
+let [frames, framesFrom] = [0, last];
+/** Quadros por segundo de verdade: conta quantos foram desenhados em cada meio segundo. */
+function countFrame(now) {
+  frames++;
+  if (now - framesFrom < 500) return;
+  $('fps').textContent = Math.round((frames * 1000) / (now - framesFrom));
+  [frames, framesFrom] = [0, now];
+}
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
@@ -515,6 +588,11 @@ function frame(now) {
     const speed = Math.round(Math.abs(vehicle.speed) * 3.6);
     if (speed !== shownSpeed) $('speed').textContent = shownSpeed = speed;
     $('reverse').hidden = vehicle.speed > -0.6;
+    if (stage.wild) {
+      const altitude = Math.round(built.group.position.y + stage.wild.wild.level);
+      if (altitude !== shownAltitude) $('altitude').textContent = (shownAltitude = altitude).toLocaleString('pt-BR');
+    }
+    countFrame(now);
   }
   stage.render();
 }

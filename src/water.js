@@ -40,10 +40,11 @@ export const REFLECT = `
     return vec4( textureLod( skyMap, at, 0.0 ).rgb * 1.7, still + ( 1.0 - still ) * pow( glance, sharp ) );
   }`;
 
+/** sky: uniform com o céu, que troca com o horário. */
 export function riverMaterial(sky, ripples) {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { skyMap: { value: sky }, ripples: { value: ripples }, breeze: breeze.time });
+    Object.assign(shader.uniforms, { skyMap: sky, ripples: { value: ripples }, breeze: breeze.time });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 flow;\nvarying vec3 vFlow;\nvarying vec3 vWater;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = flow;\nvWater = ( modelMatrix * vec4( position, 1.0 ) ).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFlow;\nvarying vec3 vWater;\nuniform sampler2D ripples;\nuniform float breeze;\n${REFLECT}

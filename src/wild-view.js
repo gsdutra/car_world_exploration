@@ -9,6 +9,7 @@ import { riverMaterial } from './water.js';
 import { TREE_CELL, TreeView } from './trees.js';
 import { breeze, loadPlants } from './plants.js';
 import { Undergrowth } from './undergrowth.js';
+import { HouseView, loadWalls } from './houses.js';
 
 const CLOSE = 260; // até aqui, um ponto a cada 2 m
 const MIDDLE = 2300; // até aqui, um ponto a cada 8 m; depois, a cada 32 m
@@ -108,9 +109,14 @@ function grain() {
 // a placa de vídeo pula o que eles já cobriram.
 const GROUND_ORDER = 2;
 
+async function loadSky({ sky }) {
+  const texture = await new THREE.TextureLoader().loadAsync(`/texturas/${sky}.avif`);
+  return Object.assign(texture, { colorSpace: THREE.SRGBColorSpace, mapping: THREE.EquirectangularReflectionMapping, minFilter: THREE.LinearFilter, generateMipmaps: false });
+}
+
 export class WildView {
-  /** quality: ver quality.js. */
-  static async open(wild, url, renderer, quality) {
+  /** quality: ver quality.js; hour: ver HOURS, em air.js. */
+  static async open(wild, url, renderer, quality, hour) {
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const loader = new THREE.TextureLoader();
     const image = async (name) => {
@@ -120,23 +126,24 @@ export class WildView {
       t.anisotropy = anisotropy;
       return t;
     };
-    const sky = new THREE.TextureLoader().loadAsync('/texturas/ceu.avif');
-    const [far, outer, guide, ground, plants] = await Promise.all([image('longe.webp'), image('fora.webp'), wild.read('guia.json'), loadGround(quality, Math.min(4, anisotropy)), loadPlants(anisotropy)]);
+    const { winter, flora, houses } = wild.info;
+    const [far, outer, guide, ground, plants, walls, sky] = await Promise.all([image('longe.webp'), image('fora.webp'), wild.read('guia.json'), loadGround(quality, Math.min(4, anisotropy)), loadPlants(anisotropy), houses && loadWalls(anisotropy), loadSky(hour)]);
+    ground.winter = Boolean(winter);
     wild.roads = new Roads(JSON.parse(new TextDecoder().decode(await wild.read('estradas.json'))), wild);
     const view = new WildView(wild, image, far, outer, ground);
     view.renderer = renderer;
-    view.sky = await sky;
-    Object.assign(view.sky, { colorSpace: THREE.SRGBColorSpace, mapping: THREE.EquirectangularReflectionMapping, minFilter: THREE.LinearFilter, generateMipmaps: false });
+    Object.assign(view, { hour, sky: { value: sky } });
     view.plants = plants;
     view.water = riverMaterial(view.sky, view.ground.ripples);
     Object.assign(view.ground, { sky: view.sky, time: breeze.time });
-    view.trees = new TreeView(wild, plants, renderer, quality.trees);
+    view.trees = new TreeView(wild, plants, renderer, quality.trees, { flora, winter });
     view.low = new Undergrowth(wild, view, quality.plants);
-    view.group.add(view.trees.group, view.low.group);
+    view.homes = new HouseView(wild, walls, ground);
+    view.group.add(view.trees.group, view.low.group, view.homes.group);
     // Para o minimapa.
     view.#warmUp();
     const { x0, z0, width, length } = wild;
-    view.overview = { x0, z0, width, length, image: far.image, guide: JSON.parse(new TextDecoder().decode(guide)), real: true };
+    view.overview = { x0, z0, width, length, image: far.image, guide: JSON.parse(new TextDecoder().decode(guide)), houses: wild.houses, real: true };
     return view;
   }
 
@@ -394,6 +401,7 @@ export class WildView {
     breeze.car.value.copy(position);
     this.trees.update(position, budget);
     this.low.update(position, budget);
+    this.homes.update(position, budget);
   }
 
   /** O que faz sombra ao longe, além do que já faz de perto: o relevo e todas as árvores. */
@@ -401,12 +409,13 @@ export class WildView {
     const list = [];
     for (const { mesh, detail } of this.tiles.values()) if (mesh && detail === 2) list.push(mesh);
     for (const { meshes } of this.trees.cells.values()) list.push(...meshes);
+    list.push(...this.homes.casters);
     return list;
   }
 
-  /** Muda quando a sombra de longe ficou velha: chegou relevo ou árvore perto do carro. */
+  /** Muda quando a sombra de longe ficou velha: chegou relevo, árvore ou casa perto do carro. */
   get shadeVersion() {
-    return this.built + this.trees.arrived;
+    return this.built + this.trees.arrived + this.homes.arrived;
   }
 
   get settled() {
@@ -504,6 +513,16 @@ export class WildView {
     }
   }
 
+  /** Troca o céu; o anterior sai da placa de vídeo depois que o palco pegar o novo (ver Stage.setHour). */
+  async setHour(hour) {
+    const sky = await loadSky(hour);
+    if (this.closed) return sky.dispose();
+    const old = this.sky.value;
+    this.hour = hour;
+    this.sky.value = sky;
+    return old;
+  }
+
   dispose() {
     this.closed = true;
     for (const view of this.tiles.values()) {
@@ -512,6 +531,7 @@ export class WildView {
     }
     this.trees.dispose();
     this.low.dispose();
+    this.homes.dispose();
     this.group.traverse((o) => {
       o.geometry?.dispose();
       o.material?.map?.dispose();
@@ -520,7 +540,7 @@ export class WildView {
     for (const splat of this.warmSplats) splat.dispose();
     this.grain.dispose();
     this.ground.dispose();
-    this.sky.dispose();
+    this.sky.value.dispose();
     this.water.dispose();
     this.plants.dispose();
     this.group.removeFromParent();

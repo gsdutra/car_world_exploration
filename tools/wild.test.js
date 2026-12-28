@@ -6,6 +6,7 @@ import { initPhysics, createWorld, Vehicle, STEP } from '../src/physics.js';
 import { KINDS, PATCH, Wild } from '../src/wild.js';
 import { MAPS } from '../src/maps/index.js';
 import { files } from './wild-files.js';
+import { nearestRoad } from '../src/start-picker.js';
 
 await initPhysics();
 const cars = JSON.parse(readFileSync(new URL('./fixtures/cars.json', import.meta.url)));
@@ -35,20 +36,20 @@ test('pedaços vizinhos têm a mesma altura na divisa', async () => {
 });
 
 test('todo carro larga parado, em pé e apoiado nas quatro rodas', async () => {
-  for (const map of maps) {
-    const wild = await open(map.wild.start);
+  for (const map of maps) for (const place of map.wild.places) {
+    const wild = await Wild.open(files(map.wild.url.split('/')[1]), place);
     for (const c of cars) {
       const v = enter(wild, c);
       const p = v.body.translation();
-      assert.ok(v.contacts.every(Boolean), `${c.name} em ${map.id}`);
-      assert.ok(upright(v.body.rotation()) > 0.98 && Math.hypot(p.x, p.z) < 0.3 && Math.abs(v.speed) < 0.1, `${c.name} em ${map.id}`);
+      assert.ok(v.contacts.every(Boolean), `${c.name} em ${map.id}, ${place.name}`);
+      assert.ok(upright(v.body.rotation()) > 0.98 && Math.hypot(p.x, p.z) < 0.3 && Math.abs(v.speed) < 0.1, `${c.name} em ${map.id}, ${place.name}`);
       v.dispose();
     }
   }
 });
 
 test('a física encosta no mesmo chão que o mapa informa', async () => {
-  const wild = await open(maps[0].wild.start);
+  const wild = await open(maps[0].wild.places[0]);
   const v = enter(wild, car('Hatch'));
   for (let k = 0; k < 60; k++) {
     const [x, z] = [Math.sin(k * 2.4) * k * 0.5, Math.cos(k * 2.4) * k * 0.5];
@@ -60,7 +61,7 @@ test('a física encosta no mesmo chão que o mapa informa', async () => {
 });
 
 test('dá para dirigir do asfalto até o pé da geleira, com o mapa chegando aos poucos', async () => {
-  const { start } = maps[0].wild;
+  const [start] = maps[0].wild.places;
   const wild = await open(start);
   const v = enter(wild, car('Jeep Compass'), { drive: 'awd' });
   // A rota tem um ponto a cada 12 m; o piloto usa um a cada 3 m.
@@ -101,7 +102,7 @@ test('dá para dirigir do asfalto até o pé da geleira, com o mapa chegando aos
 });
 
 test('árvore segura o carro, mas não atrapalha a câmera', async () => {
-  const wild = await open(maps[0].wild.start);
+  const wild = await open(maps[0].wild.places[0]);
   // A árvore mais fácil de acertar: chão plano e nada em volta.
   const [ci, cj] = [Math.floor(-wild.x0 / PATCH), Math.floor(-wild.z0 / PATCH)];
   const all = [];
@@ -130,7 +131,7 @@ test('árvore segura o carro, mas não atrapalha a câmera', async () => {
 });
 
 test('R devolve o carro para o caminho por onde ele passou', async () => {
-  const wild = await open(maps[0].wild.start);
+  const wild = await open(maps[0].wild.places[0]);
   const v = enter(wild, car('Picape'));
   for (let i = 0; i < 500; i++) v.step({ ...idle, throttle: 0.6 });
   const p = v.body.translation();
@@ -171,8 +172,8 @@ test('rio fundo freia o carro', async () => {
 });
 
 test('os tipos de chão existem e a física do mapa real continua leve', async () => {
-  assert.equal(KINDS.length, 11);
-  const wild = await open(maps[1].wild.start);
+  assert.equal(KINDS.length, 14);
+  const wild = await open(maps[0].wild.places[1]);
   const v = enter(wild, car('Jeep Compass'), { drive: 'awd' });
   const t = performance.now();
   for (let i = 0; i < 1200; i++) v.step({ ...idle, throttle: 0.7, steer: 0.15 });
@@ -209,4 +210,90 @@ test('no chão verde o 4x4 sobe morro de uns 25 graus', async () => {
   const up = (p.x - spot.x) * Math.sin(spot.yaw) + (p.z - spot.z) * Math.cos(spot.yaw);
   assert.ok(up > 25, `subiu ${up.toFixed(1)} m`);
   v.dispose();
+});
+
+test('as casas de Arosa ficam fora da rua, apoiadas no chão, e seguram o carro', async () => {
+  const arosa = files('arosa');
+  const probe = await Wild.open(arosa, { x: 10508, z: 6581, yaw: 55 });
+  assert.ok(probe.houses.length > 5000);
+  const near = probe.houses.filter((h) => h.kind === 1 && Math.hypot(h.x - 10508, h.z - 6581) < 250);
+  for (const h of near) {
+    const ground = probe.heightAt(probe.x0 + h.x, probe.z0 + h.z) + probe.level;
+    assert.ok(ground > h.low - 1.5 && ground < h.high + 1.5, `casa em ${h.x}, ${h.z}`);
+    assert.ok(![1, 2].includes(probe.kindAt(probe.x0 + h.x, probe.z0 + h.z)), `na rua: ${h.x}, ${h.z}`);
+  }
+  // Um carro a uns metros de uma casa, em lugar plano, acelera contra ela e não atravessa.
+  const spot = (o, far) => [o.x + Math.sin(o.yaw) * (o.l / 2 + far), o.z + Math.cos(o.yaw) * (o.l / 2 + far)];
+  const flat = (o) => [0, 4, 8, 12].every((far) => {
+    const [x, z] = spot(o, far);
+    return Math.abs(probe.heightAt(probe.x0 + x, probe.z0 + z) + probe.level - o.floor) < 0.7;
+  });
+  const h = near.find((o) => o.w > 7 && flat(o));
+  const [x, z] = spot(h, 8);
+  const wild = await Wild.open(arosa, { x, z, yaw: (h.yaw * 180) / Math.PI + 180 });
+  const v = enter(wild, car('Jeep Compass'), { drive: 'awd' });
+  let closest = Infinity;
+  for (let i = 0; i < 600; i++) {
+    v.step({ ...idle, throttle: 1 });
+    const { x, z } = v.body.translation();
+    const [dx, dz] = [x - wild.x0 - h.x, z - wild.z0 - h.z];
+    const [across, along] = [Math.abs(dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw)) - h.w / 2, Math.abs(dx * Math.sin(h.yaw) + dz * Math.cos(h.yaw)) - h.l / 2];
+    closest = Math.min(closest, Math.max(across, along));
+  }
+  console.log(`  chegou a ${closest.toFixed(2)} m da parede`);
+  assert.ok(closest > 0.4 && closest < 4, `${closest}`);
+  v.dispose();
+});
+
+test('dá para largar em qualquer ponto do mapa, até em cima de uma casa ou de um rio', async () => {
+  for (const map of maps) {
+    const get = files(map.id);
+    const roads = JSON.parse(readFileSync(new URL(`../public/mapas/${map.id}/estradas.json`, import.meta.url)));
+    const probe = await Wild.open(get, map.wild.places[0]);
+    const points = [];
+    for (let k = 0; k < 24; k++) points.push({ x: 80 + ((k * 0.618) % 1) * (probe.width - 160), z: 80 + ((k * 0.382 + 0.5) % 1) * (probe.length - 160) });
+    for (let k = 0; k < probe.houses.length; k += 700) points.push({ x: probe.houses[k].x, z: probe.houses[k].z });
+    const guide = JSON.parse(readFileSync(new URL(`../public/mapas/${map.id}/guia.json`, import.meta.url)));
+    for (const line of guide.rivers.slice(0, 6)) points.push({ x: line[2], z: line[3] });
+    let far = 0;
+    let steep = 0;
+    const inside = points.filter((p) => p.x > 60 && p.z > 60 && p.x < probe.width - 60 && p.z < probe.length - 60);
+    for (const point of inside) {
+      const road = nearestRoad(roads, point.x, point.z, 100);
+      for (const start of [{ ...point, yaw: 0, free: true }, road && { ...road, road: true, free: true }].filter(Boolean)) {
+        const wild = await Wild.open(get, start);
+        const v = enter(wild, car('Hatch'));
+        const p = v.body.translation();
+        const where = `${map.id} ${Math.round(start.x)}, ${Math.round(start.z)}`;
+        const moved = Math.hypot(-wild.x0 - start.x, -wild.z0 - start.z);
+        far = Math.max(far, moved);
+        assert.ok(moved < 165, where);
+        assert.equal(wild.waterAt(0, 0), null, where);
+        const n = wild.normalAt(0, 0);
+        if (n.y < 0.9) steep++; // penhasco para todo lado: ali o carro desce mesmo
+        else assert.ok(upright(v.body.rotation()) > 0.8 && Math.hypot(p.x, p.z) < 2 && v.contacts.filter(Boolean).length > 2, `${where}: ${upright(v.body.rotation())} ${Math.hypot(p.x, p.z)}`);
+        v.dispose();
+      }
+    }
+    console.log(`  ${map.id}: ${inside.length} pontos, no máximo ${far.toFixed(0)} m para o lado, ${steep} em penhasco`);
+    assert.ok(steep < inside.length / 3);
+  }
+});
+
+test('em Arosa a pista é plana de um lado ao outro, mesmo na encosta', async () => {
+  const roads = JSON.parse(readFileSync(new URL('../public/mapas/arosa/estradas.json', import.meta.url)));
+  const wild = await Wild.open(files('arosa'), { x: 1307, z: 1837, yaw: 92 }); // aqui a pista já caiu 55% para o lado
+  await wild.prepare(0, 0, 900);
+  const tilts = [];
+  for (const { line, half, paint } of roads) for (let k = 0; paint === 1 && k + 3 < line.length; k += 2) {
+    const [ax, az, bx, bz] = line.slice(k, k + 4).map((v) => v / 10);
+    const [x, z, long] = [(ax + bx) / 2 + wild.x0, (az + bz) / 2 + wild.z0, Math.hypot(bx - ax, bz - az)];
+    if (Math.hypot(x, z) > 800 || long < 0.5) continue;
+    const [sx, sz] = [(-(bz - az) / long) * half, ((bx - ax) / long) * half];
+    const [left, right] = [wild.heightAt(x + sx, z + sz), wild.heightAt(x - sx, z - sz)];
+    if (Number.isFinite(left) && Number.isFinite(right)) tilts.push(Math.abs(left - right) / (2 * half));
+  }
+  tilts.sort((a, b) => a - b);
+  console.log(`  ${tilts.length} pontos; 95% com menos de ${(tilts[Math.floor(tilts.length * 0.95)] * 100).toFixed(1)}% de inclinação`);
+  assert.ok(tilts.length > 100 && tilts[Math.floor(tilts.length * 0.95)] < 0.06);
 });

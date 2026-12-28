@@ -2,7 +2,7 @@
 // o brilho e o desenho de cada tipo de chão. As texturas são cinza-médio: só multiplicam a cor da foto.
 import * as THREE from 'three';
 import { finish } from './steps.js';
-import { ROAD_PAINT, ROAD_READ, ROAD_SHAPE } from './road.js';
+import { ROAD_PAINT, ROAD_READ, ROAD_SHAPE, ROAD_SHAPE_WINTER } from './road.js';
 import { REFLECT, createRipples } from './water.js';
 
 // Na ordem das camadas. repeat: vezes que se repete num pedaço de 512 m (inteiro, para emendar com o vizinho).
@@ -18,16 +18,16 @@ const LAYERS = [
   { file: 'asfalto', repeat: 128, own: [0.07, 0.071, 0.074], keep: 0.92, bump: 0.8, rough: 0.86 },
 ];
 const FAR = 7; // de longe, as mesmas texturas FAR vezes maiores, para não virarem um padrão repetido
-const MEAN = 0.22; // brilho médio das texturas (gerar.py)
+export const MEAN = 0.22; // brilho médio das texturas (gerar.py)
 // Que camada desenha cada tipo de KINDS (wild.js).
-const LAYER_OF = [0, 7, 2, 3, 4, 5, 6, 1, 3, 1, 2];
+const LAYER_OF = [0, 7, 2, 3, 4, 5, 6, 1, 3, 1, 2, 5, 5, 5];
 
 /** Lê as texturas numa pilha só: o chão inteiro usa duas, em vez de dezesseis. */
-async function loadStack(what, size, anisotropy, colorSpace) {
+export async function loadStack(files, what, size, anisotropy, colorSpace) {
   const canvas = new OffscreenCanvas(size, size);
   const c = canvas.getContext('2d', { willReadFrequently: true });
-  const data = new Uint8Array(size * size * 4 * LAYERS.length);
-  const images = await Promise.all(LAYERS.map(async ({ file }) => {
+  const data = new Uint8Array(size * size * 4 * files.length);
+  const images = await Promise.all(files.map(async (file) => {
     const response = await fetch(`/texturas/${file}-${what}.avif`);
     if (!response.ok) throw new Error(`Não consegui baixar a textura ${file}.`);
     return createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
@@ -37,7 +37,7 @@ async function loadStack(what, size, anisotropy, colorSpace) {
     image.close();
     data.set(c.getImageData(0, 0, size, size).data, k * size * size * 4);
   });
-  const texture = new THREE.DataArrayTexture(data, size, size, LAYERS.length);
+  const texture = new THREE.DataArrayTexture(data, size, size, files.length);
   Object.assign(texture, {
     colorSpace, anisotropy, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
     magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true,
@@ -48,9 +48,10 @@ async function loadStack(what, size, anisotropy, colorSpace) {
 
 /** quality: ver quality.js. */
 export async function loadGround(quality, anisotropy) {
+  const files = LAYERS.map((l) => l.file);
   const [color, relief] = await Promise.all([
-    loadStack('cor', quality.texture, anisotropy, THREE.SRGBColorSpace),
-    loadStack('relevo', quality.texture, anisotropy, THREE.NoColorSpace),
+    loadStack(files, 'cor', quality.texture, anisotropy, THREE.SRGBColorSpace),
+    loadStack(files, 'relevo', quality.texture, anisotropy, THREE.NoColorSpace),
   ]);
   const ripples = createRipples();
   return { color, relief, ripples, far: quality.farDetail, dispose: () => { color.dispose(); relief.dispose(); ripples.dispose(); } };
@@ -217,7 +218,7 @@ export function wildMaterial({ map, splat = null, ground = null, grain = null, o
       // A foto já vem com a luz do sol: escurece tudo menos a neve e devolve a cor que a névoa do satélite tirou.
       ['map_fragment', `float light = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
         diffuseColor.rgb = max( vec3( 0.0 ), mix( vec3( light ), diffuseColor.rgb, 1.35 ) ) * mix( 0.62, 0.72, smoothstep( 0.6, 0.9, light ) );
-        ${splat ? PAINT.replace('${far}', ground.far ? '1.0' : '0.0').replace('${road}', splat.road ? ROAD_SHAPE : '') : ''}
+        ${splat ? PAINT.replace('${far}', ground.far ? '1.0' : '0.0').replace('${road}', splat.road ? (ground.winter ? ROAD_SHAPE_WINTER : ROAD_SHAPE) : '') : ''}
         ${splat?.road ? ROAD_PAINT : ''}
         ${splat?.pools ? POOL : ''}`],
       ['aomap_fragment', `${sunlight(0, 1)}
@@ -243,12 +244,12 @@ export function wildMaterial({ map, splat = null, ground = null, grain = null, o
       splatFirst: { value: splat.first }, splatSecond: { value: splat.second }, splatPlace: { value: splat.place }, groundOrigin: { value: origin },
     });
     if (splat.road) shader.uniforms.roads = { value: splat.road };
-    if (splat.pools) Object.assign(shader.uniforms, { pools: { value: splat.pools }, ripples: { value: ground.ripples }, skyMap: { value: ground.sky }, breeze: ground.time });
+    if (splat.pools) Object.assign(shader.uniforms, { pools: { value: splat.pools }, ripples: { value: ground.ripples }, skyMap: ground.sky, breeze: ground.time });
     shader.vertexShader = replace(shader.vertexShader, [
       ['common', 'varying vec3 vGround;\nuniform vec3 groundOrigin;'],
       ['begin_vertex', 'vGround = ( modelMatrix * vec4( position, 1.0 ) ).xyz - groundOrigin;'],
     ]);
   };
-  material.customProgramCacheKey = () => `wild-${Boolean(splat)}-${Boolean(ground?.far)}-${Boolean(splat?.pools)}-${Boolean(splat?.road)}`;
+  material.customProgramCacheKey = () => `wild-${Boolean(splat)}-${Boolean(ground?.far)}-${Boolean(splat?.pools)}-${Boolean(splat?.road)}-${Boolean(ground?.winter)}`;
   return material;
 }

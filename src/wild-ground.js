@@ -1,5 +1,6 @@
 // O mapa real dentro da física: só existe um pedaço pequeno em volta do carro, refeito conforme ele anda.
 import RAPIER from '@dimforge/rapier3d-compat';
+import { hullOf, towerOf } from './house-plan.js';
 import { PATCH, WildSoil } from './wild.js';
 
 const NEAR = 40; // metros em volta do carro que precisam existir
@@ -75,6 +76,15 @@ export class WildGround {
     const colliders = [this.world.createCollider(RAPIER.ColliderDesc.trimesh(positions, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setTranslation(x0, 0, z0).setFriction(0.15))];
     for (const { x, y, z, size } of trees) {
       colliders.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(2.5, 0.12 + size * 0.014).setTranslation(x, y + 2, z).setFriction(0.2).setCollisionGroups((TREES << 16) | 0xffff)));
+    }
+    for (const h of map.blocks.get(key) ?? []) {
+      colliders.push(this.world.createCollider(RAPIER.ColliderDesc.convexHull(hullOf(h, map.level)).setTranslation(map.x0 + h.x, 0, map.z0 + h.z).setFriction(0.2)));
+      if (h.kind !== 3) continue;
+      const { half, z, top } = towerOf(h);
+      const tall = (top - h.low) / 2 + 1;
+      colliders.push(this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, tall, half)
+        .setTranslation(map.x0 + h.x + Math.sin(h.yaw) * z, top - tall - map.level, map.z0 + h.z + Math.cos(h.yaw) * z)
+        .setRotation({ x: 0, y: Math.sin(h.yaw / 2), z: 0, w: Math.cos(h.yaw / 2) }).setFriction(0.2)));
     }
     this.patches.set(key, colliders);
   }

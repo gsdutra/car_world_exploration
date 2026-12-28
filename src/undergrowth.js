@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sunlight } from './ground.js';
 import { PHOTO, leafMaterial, photoAt } from './plants.js';
-import { chance } from './wild.js';
+import { chance } from './chance.js';
 
 const CELL = 12;
 const [PASTURE, DIRT, GRAVEL, ROCK, ICE, FOREST, BED, SHRUBS, SWAMP] = [0, 2, 3, 4, 6, 7, 8, 9, 10];

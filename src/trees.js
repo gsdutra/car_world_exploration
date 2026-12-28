@@ -2,8 +2,8 @@
 // cada árvore é uma foto dela mesma, tirada na hora em que o mapa abre, sempre virada para a câmera.
 import * as THREE from 'three';
 import { PATCH } from './wild.js';
-import { WILD_SUN } from './air.js';
-import { PHOTO, leafMaterial, photoAt } from './plants.js';
+import { daylight } from './air.js';
+import { PHOTO, SNOW, leafMaterial, photoAt } from './plants.js';
 
 export const TREE_CELL = 64; // cada grupo de árvores desenhado junto
 const VISIBLE = 1100; // metros
@@ -155,23 +155,51 @@ function treeFern(seed) {
   return b.build();
 }
 
-/** Na ordem de `kind`, em wild.js. */
-const createSpecies = () => [
+/** Lariço no inverno: tronco reto e galhos finos, sem folha nenhuma. */
+function bareLarch(seed) {
+  const b = new Builder(seed);
+  b.tube([0, 0.05, 0.4, 0.75, 1].map((y) => new THREE.Vector3(0, y - 0.02, 0)), [0.026, 0.017, 0.013, 0.007, 0.002], 8, 1.3);
+  for (let k = 0; k < 84; k++) {
+    const t = k / 83;
+    const a = k * 2.4 + b.between(-0.3, 0.3);
+    const long = (0.025 + 0.16 * (1 - t) ** 0.75) * b.between(0.7, 1.15);
+    const from = new THREE.Vector3(0, 0.14 + 0.83 * t, 0);
+    const out = (r, rise, turn = 0) => from.clone().add(new THREE.Vector3(Math.cos(a + turn) * long * r, long * rise, Math.sin(a + turn) * long * r));
+    b.tube([from, out(0.55, -0.08), out(1, 0.06)], [0.0036, 0.0022, 0.0007], 3, 1.1);
+    for (const [r, turn] of [[0.45, 0.42], [0.62, -0.34]]) b.tube([out(r, -0.07), out(r + 0.28, -0.16, turn)], [0.0017, 0.0006], 3, 1.1);
+  }
+  return b.build();
+}
+
+/** As matas, na ordem de FLORA, em wild.js. */
+const SPECIES = {
+  alpes: () => [
+    conifer(21, { base: 0.09, wide: 0.17, droop: 0.42, levels: 17, around: 6, tint: [0.5, 0.62, 0.52], taper: 0.64 }), // abeto alto
+    conifer(22, { base: 0.13, wide: 0.24, droop: 0.5, levels: 14, around: 6, tint: [0.46, 0.6, 0.46], taper: 0.62 }), // abeto largo
+    bareLarch(23),
+    conifer(24, { base: 0.04, wide: 0.3, droop: 0.25, levels: 11, around: 6, tint: [0.56, 0.7, 0.55], taper: 0.64 }), // abeto novo
+  ],
+  'nova-zelandia': () => [
   broadleaf(3, { fork: 0.42, radius: 0.02, crown: { wide: 0.3, high: 0.3 }, photos: [PHOTO.bushA, PHOTO.bushC, PHOTO.bushB], tint: [0.62, 0.78, 0.5], clumps: 20, tuft: 0.3 }), // kamahi
   broadleaf(8, { fork: 0.5, radius: 0.026, crown: { wide: 0.36, high: 0.24 }, photos: [PHOTO.broadB, PHOTO.broadA, PHOTO.bushC], tint: [0.72, 0.9, 0.62], clumps: 22, tuft: 0.32 }), // rata
   conifer(5, { base: 0.34, wide: 0.27, droop: 0.75, levels: 9, around: 5, tint: [0.72, 0.82, 0.42], taper: 0.66 }), // rimu
   conifer(6, { base: 0.42, wide: 0.17, droop: 0.12, levels: 10, around: 5, tint: [0.6, 0.78, 0.5], taper: 0.7 }), // kahikatea
   treeFern(7),
-];
+  ],
+};
 
 /** Tira VIEWS fotos de cada espécie, sem luz: a cor é iluminada depois, no material de longe. */
-function photograph(renderer, species, map) {
+function photograph(renderer, species, map, snow) {
   const target = new THREE.WebGLRenderTarget(PIXELS * VIEWS, PIXELS * species.length, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-0.5, 0.5, 1.02, -0.02, 0.01, 10);
   const material = new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, toneMapped: false });
+  if (snow) material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SNOW.head}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${SNOW.vertex}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SNOW.head}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SNOW.fragment}`);
+  };
   // O fundo é transparente, mas verde: senão surge uma borda preta quando a foto encolhe.
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0x27331a, opacity: 0, transparent: true, blending: THREE.NoBlending, depthWrite: false, toneMapped: false }));
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: snow ? 0x5c6a66 : 0x27331a, opacity: 0, transparent: true, blending: THREE.NoBlending, depthWrite: false, toneMapped: false }));
   const model = new THREE.Mesh(species[0], material);
   back.renderOrder = -1;
   back.position.z = -3;
@@ -209,26 +237,28 @@ const FACE = (toward) => `
   facing = normalize( facing );
   vec3 across = vec3( facing.z, 0.0, - facing.x );`;
 const TO_CAMERA = FACE('cameraPosition - ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz');
-const TO_SUN = FACE(`vec3( ${WILD_SUN.toArray().map((n) => n.toFixed(4)).join(', ')} )`);
+const TO_SUN = FACE('sunWay');
 const TURNED = 'transformed = across * position.x + vec3( 0.0, position.y, 0.0 );';
-const PICK = `vMapUv = ( uv + shot ) / vec2( ${VIEWS}.0, 5.0 );`;
+const pickShot = (rows) => `vMapUv = ( uv + shot ) / vec2( ${VIEWS}.0, ${rows}.0 );`;
 
 export class TreeView {
   /** detail: até que distância as árvores são de verdade, em metros (ver quality.js). */
-  constructor(wild, map, renderer, detail) {
-    Object.assign(this, { wild, detail, group: new THREE.Group(), cells: new Map(), shades: new Map(), queue: [], arrived: 0, species: createSpecies() });
-    this.material = leafMaterial({ name: 'tree', map, head: 'attribute float give;', sway: 0.012, suns: [1] });
-    this.shots = photograph(renderer, this.species, map);
+  constructor(wild, map, renderer, detail, { flora = 'nova-zelandia', winter = false } = {}) {
+    Object.assign(this, { wild, detail, group: new THREE.Group(), cells: new Map(), shades: new Map(), queue: [], arrived: 0, winter, species: SPECIES[flora]() });
+    const PICK = pickShot(this.species.length);
+    this.material = leafMaterial({ name: 'tree', map, head: 'attribute float give;', sway: 0.012, suns: [1], winter, snow: winter });
+    this.shots = photograph(renderer, this.species, map, winter);
     this.quad = new THREE.PlaneGeometry(1, 1.04).translate(0, 0.5, 0);
     this.farMaterial = leafMaterial({
-      name: 'far-tree', flat: true, map: this.shots.texture, vertexColors: false, suns: [1], size: PIXELS * VIEWS, cut: 0.36, head: 'attribute vec2 shot;',
+      name: `far-tree-${flora}`, winter, flat: true, map: this.shots.texture, vertexColors: false, suns: [1], size: PIXELS * VIEWS, cut: 0.36, head: 'attribute vec2 shot;',
       normal: `${TO_CAMERA}\nobjectNormal = normalize( across * position.x * 1.5 + vec3( 0.0, position.y - 0.25, 0.0 ) + facing * 0.45 );`,
       vertex: `${TURNED}\n${PICK}`,
     });
     // A sombra de longe é a mesma foto, virada para o sol.
     this.farShadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.shots.texture, alphaTest: 0.36, side: THREE.DoubleSide });
     this.farShadow.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 shot;')
+      shader.uniforms.sunWay = daylight.sunWay;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 shot;\nuniform vec3 sunWay;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${TO_SUN}\n${TURNED}\n${PICK}`);
     };
   }
@@ -291,7 +321,7 @@ export class TreeView {
   }
 
   #create(list, near, a, b) {
-    const { wild } = this;
+    const { wild, winter } = this;
     const origin = new THREE.Vector3(wild.x0 + a * TREE_CELL, 0, wild.z0 + b * TREE_CELL);
     const [m, q, color] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Color()];
     const make = (trees, geometry, material) => {
@@ -303,7 +333,9 @@ export class TreeView {
         m.compose(new THREE.Vector3(x - origin.x, y - 0.15, z - origin.z), q, new THREE.Vector3(wide, size, wide));
         mesh.setMatrixAt(k, m);
         const light = 0.56 + ((tint * 7) % 1) * 0.34;
-        mesh.setColorAt(k, color.setRGB(light * (0.8 + tint * 0.3), light, light * 0.78));
+        if (winter) color.setScalar(0.62 + light * 0.45);
+        else color.setRGB(light * (0.8 + tint * 0.3), light, light * 0.78);
+        mesh.setColorAt(k, color);
       });
       mesh.computeBoundingSphere();
       this.group.add(mesh);

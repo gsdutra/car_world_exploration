@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { WILD_SUN, createAir } from './air.js';
+import { createAir, setHour } from './air.js';
 import { MapView, shadedMaterial } from './map-view.js';
 import { Spray } from './spray.js';
 
@@ -194,34 +194,58 @@ export class Stage {
     this.wild = view;
     this.ground.visible = !view;
     this.map.group.visible = !view;
-    this.scene.background = view ? view.sky : new THREE.Color(PAPER);
-    this.scene.fog = view ? createAir(view.wild.level) : new THREE.Fog(PAPER, 60, 420);
-    this.reflection?.dispose();
-    this.reflection = null;
-    if (view) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.reflection = pmrem.fromEquirectangular(view.sky);
-      pmrem.dispose();
-    }
-    this.scene.environment = this.reflection?.texture ?? this.studio;
-    this.scene.environmentIntensity = view ? 2.1 : 0.75;
     this.renderer.toneMapping = view ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = view ? 1.12 : 1;
-    this.farShadowAt = null;
     this.#setSharpness(view ? this.wildSharpness : 0);
     if (view) {
-      this.#setSun(WILD_SUN, 0xfff0dc, 4.6);
       Object.assign(this.mapSun.shadow.camera, { left: -FAR_SHADOW, right: FAR_SHADOW, top: FAR_SHADOW, bottom: -FAR_SHADOW, near: 1, far: 1600 });
       this.mapSun.shadow.bias = -0.0001;
       this.mapSun.shadow.camera.updateProjectionMatrix();
     } else {
+      this.scene.background = new THREE.Color(PAPER);
+      this.scene.fog = new THREE.Fog(PAPER, 60, 420);
+      this.#setReflection(this.studio, 0.75);
+      this.renderer.toneMappingExposure = 1;
       this.#setSun(STUDIO_SUN);
       this.mapSun.shadow.bias = -0.0005;
       this.#aimMapSun();
     }
     Object.assign(this.camera, view ? { near: 0.35, far: 30000 } : { near: 0.2, far: 1200 });
     this.camera.updateProjectionMatrix();
-    if (view) this.scene.add(view.group);
+    if (view) {
+      this.#setDaylight();
+      this.scene.add(view.group);
+    }
+  }
+
+  #setReflection(texture, strength, owner = null) {
+    this.reflection?.dispose();
+    this.reflection = owner;
+    this.scene.environment = texture;
+    this.scene.environmentIntensity = strength;
+  }
+
+  /** Céu, névoa e luz do horário em que o mapa real está. */
+  #setDaylight() {
+    const { hour, sky, wild } = this.wild;
+    setHour(hour);
+    this.scene.background = sky.value;
+    this.scene.fog = createAir(wild.level, hour);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const reflection = pmrem.fromEquirectangular(sky.value);
+    pmrem.dispose();
+    this.#setReflection(reflection.texture, hour.ambient, reflection);
+    this.renderer.toneMappingExposure = hour.exposure;
+    this.#setSun(hour.from, hour.sun, hour.strength);
+    this.farShadowAt = null;
+  }
+
+  /** Muda o horário sem sair do mapa. */
+  async setHour(hour) {
+    const view = this.wild;
+    const old = await view.setHour(hour);
+    if (!old) return;
+    this.#setDaylight();
+    old.dispose();
   }
 
   /**
