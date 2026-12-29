@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCar } from '../src/car-model.js';
-import { createPlaceholder } from '../src/placeholders.js';
+import { createPlaceholder } from './fixtures/simple-cars.js';
 
 const wrap = (child, fn) => { const g = new THREE.Group(); g.add(child); fn(g); return g; };
 const check = (car, { length, radius }) => {

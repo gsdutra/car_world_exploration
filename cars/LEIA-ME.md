@@ -78,7 +78,6 @@ Todos em CC-BY-4.0, que permite uso comercial com crédito ao autor.
 | Arquivo | Modelo original | Autor | Alterações |
 |---|---|---|---|
 | `car-concept.glb` | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) | Eric Chadwick / Darmstadt Graphics Group | texturas reduzidas |
-| `cesium-milk-truck.glb` | [Cesium Milk Truck](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMilkTruck) | Cesium | nenhuma |
 | `chevrolet-c10.glb` | [Chevrolet C10 Pickup 1963](https://sketchfab.com/models/679354c151984747bb74310ec5af8995) | ROH3D (tedpermana) | texturas reduzidas |
 | `fiat-punto-gt.glb` | [1995 Fiat Punto GT](https://sketchfab.com/models/48db6facb4b64e99b60f36b8c01185e1) | Lionsharp Studios (Karol Miklas) | texturas reduzidas |
 | `mercedes-300-sl.glb` | [Mercedes-Benz 300 SL Gullwing](https://sketchfab.com/models/505241c829c540a4921533000736904e) | Lexyc16 | nenhuma |

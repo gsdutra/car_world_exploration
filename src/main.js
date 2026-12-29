@@ -132,7 +132,6 @@ function place(next) {
 
 function showAdjust() {
   $('delete-car').hidden = current.origin !== 'imported';
-  $('copy-adjust').hidden = current.origin === 'placeholder';
   if (!built) return;
   $('length').value = built.length;
   $('length-value').textContent = `${built.length.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m`;
@@ -603,5 +602,6 @@ await initPhysics();
 cars = await library.listCars();
 const lastCar = saved('last-car');
 const ok = await select(cars.find((c) => c.id === lastCar) ?? cars[0]);
-if (!ok) await select(cars.find((c) => c.origin === 'placeholder'));
+// O último carro usado pode ter sumido ou estar com defeito: abre o próximo que funcionar.
+for (const car of ok ? [] : cars.filter((c) => c !== current)) if (await select(car)) break;
 stage.renderer.setAnimationLoop(frame);

@@ -4,9 +4,12 @@
   "tuning": {
     "mass": 1190,
     "power": 94,
-    "drive": "fwd",
-    "grip": 0.95,
-    "balance": 61,
+    "drive": "rwd",
+    "grip": 0.76,
+    "rearGrip": 95,
+    "balance": 54,
+    "steerAngle": 54,
+    "steerRate": 300,
     "brake": 0.95,
     "dragArea": 0.65,
     "engine": {

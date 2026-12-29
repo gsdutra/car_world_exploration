@@ -64,7 +64,6 @@ Antes de dirigir, a pessoa escolhe no mapa onde começar. Perto de uma estrada, 
 - `src/minimap.js`: o minimapa (tecla N aproxima). `src/map-sketch.js`: o desenho do mapa visto de cima, usado nos dois.
 - `src/stage.js`: cenário, luz e câmeras.
 - `src/mouse-look.js`: olhar em volta do carro com o mouse (tecla C).
-- `src/placeholders.js`: os três carros provisórios.
 
 ## Vercel
 

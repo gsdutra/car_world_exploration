@@ -1,4 +1,4 @@
-// De onde vêm os carros: placeholders, a pasta cars/ (vai junto no deploy) e os
+// De onde vêm os carros: a pasta cars/ (vai junto no deploy) e os
 // importados pelo jogador (ficam no IndexedDB do navegador dele).
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -6,7 +6,6 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { specularGlossinessPlugin } from './specgloss.js';
 import * as local from './local-cars.js';
-import { PLACEHOLDERS, createPlaceholder } from './placeholders.js';
 
 const files = {
   ...import.meta.glob('../cars/*.glb', { eager: true, query: '?url', import: 'default' }),
@@ -40,14 +39,13 @@ function folderCars() {
 }
 
 export async function listCars() {
-  const placeholders = PLACEHOLDERS.map((p) => ({ ...p, origin: 'placeholder', adjust: {} }));
   let imported = [];
   try {
     imported = await store('readonly', (s) => s.getAll());
   } catch (error) {
     console.warn('Carros importados indisponíveis neste navegador:', error);
   }
-  const cars = [...folderCars(), ...imported.sort((a, b) => b.added - a.added), ...placeholders];
+  const cars = [...folderCars(), ...imported.sort((a, b) => b.added - a.added)];
   for (const car of cars) {
     car.adjust = { ...car.adjust, ...readSaved(adjustKey(car.id)) };
     car.specs = readSaved(specsKey(car.id));
@@ -57,7 +55,6 @@ export async function listCars() {
 
 /** Carrega o modelo e devolve { source, credit, link }. */
 export async function loadSource(car) {
-  if (car.kind) return { source: createPlaceholder(car.kind) };
   const gltf = car.blob
     ? await loader.parseAsync(await car.blob.arrayBuffer(), '')
     : await loader.loadAsync(car.url);

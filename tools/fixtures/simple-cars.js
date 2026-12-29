@@ -1,4 +1,4 @@
-// Carros simples feitos em código, só para ter o que dirigir antes de importar os de verdade.
+// Carros simples feitos em código, usados só nos testes de src/car-model.js.
 import * as THREE from 'three';
 
 const paint = (color) => new THREE.MeshPhysicalMaterial({ name: 'paint', color, metalness: 0.1, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
@@ -118,9 +118,3 @@ export function createPlaceholder(kind) {
   }
   return car;
 }
-
-export const PLACEHOLDERS = [
-  { id: 'placeholder:hatch', name: 'Hatch', kind: 'hatch', tuning: { mass: 1100, power: 85, drive: 'fwd', grip: 1.0, engine: { cylinders: 4, redline: 6300, gears: 5 } } },
-  { id: 'placeholder:esportivo', name: 'Esportivo', kind: 'esportivo', tuning: { mass: 1450, power: 320, drive: 'rwd', grip: 1.3, engine: { cylinders: 8, character: 'v8', redline: 7500, gears: 6 } } },
-  { id: 'placeholder:picape', name: 'Picape', kind: 'picape', tuning: { mass: 2050, power: 150, drive: 'awd', grip: 0.95, engine: { cylinders: 6, idle: 700, redline: 4500, gears: 6 } } },
-];
